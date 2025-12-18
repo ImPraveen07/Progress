@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Command Center</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background: #0b0f1a; color: white; padding: 40px; font-family: 'Plus Jakarta Sans', sans-serif; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; border-bottom: 1px solid #1e293b; padding-bottom: 20px; }
+        .request-card { background: #161b2c; padding: 20px; border-radius: 15px; display: flex; align-items: center; gap: 20px; margin-bottom: 15px; border: 1px solid rgba(255,255,255,0.1); animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        .request-card img { width: 55px; height: 55px; border-radius: 50%; border: 2px solid #6366f1; }
+        .info { flex-grow: 1; }
+        .info h4 { margin: 0; font-size: 1.1rem; }
+        .info p { color: #94a3b8; font-size: 0.85rem; margin: 4px 0; }
+        .role-tag { background: #6366f1; color: white; padding: 3px 10px; border-radius: 6px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; margin-left: 10px; }
+        .actions { display: flex; gap: 10px; align-items: center; }
+        
+        /* Eye Icon Style */
+        .view-btn { background: rgba(99, 102, 241, 0.1); color: #6366f1; border: 1px solid #6366f1; padding: 10px; border-radius: 10px; cursor: pointer; transition: 0.2s; }
+        .view-btn:hover { background: #6366f1; color: white; }
+
+        .btn-v { padding: 10px 20px; border-radius: 10px; border: none; cursor: pointer; font-weight: 700; transition: 0.2s; }
+        .approve { background: #10b981; color: #052e16; }
+        .deny { background: #ef4444; color: #450a0a; }
+        .logout { background: #1e293b; color: white; border: 1px solid #334155; padding: 10px 20px; cursor: pointer; border-radius: 10px; font-weight: 600; }
+        .empty-state { text-align: center; color: #64748b; margin-top: 100px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>
+            <h1 style="font-size: 1.8rem;">System Approvals</h1>
+            <p style="color: #94a3b8;">Review new portal registration requests</p>
+        </div>
+        <button class="logout" onclick="window.location.href='index.html'">Logout Admin</button>
+    </div>
+
+    <div id="requestList">
+        <div class="empty-state">Connecting to Secure Server...</div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyC9rehsf-0jkb9dAeT1-0Z1C-yRJ0YI9dA",
+            authDomain: "gymnm-ce84b.firebaseapp.com",
+            projectId: "gymnm-ce84b",
+            storageBucket: "gymnm-ce84b.firebasestorage.app",
+            messagingSenderId: "474926929394",
+            appId: "1:474926929394:web:6abdb807caba2751a5c76b"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        function loadRequests() {
+            db.collection("users").where("status", "==", "pending").onSnapshot((snapshot) => {
+                const list = document.getElementById('requestList');
+                if (snapshot.empty) {
+                    list.innerHTML = '<div class="empty-state"><h3>No pending requests</h3><p>All clear!</p></div>';
+                    return;
+                }
+                list.innerHTML = '';
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    // Escape data for the alert/modal to prevent errors
+                    const userDetails = JSON.stringify({
+                        Username: data.u || "No Username",
+                        Phone: data.phone || "No Phone",
+                        Email: data.email || "No Email"
+                    }).replace(/"/g, '&quot;');
+
+                    list.innerHTML += `
+                        <div class="request-card">
+                            <img src="${data.photo || 'https://via.placeholder.com/50'}" alt="profile">
+                            <div class="info">
+                                <h4>${data.name || data.u} <span class="role-tag">${data.role}</span></h4>
+                                <p>${data.email || 'Manual Signup'}</p>
+                            </div>
+                            <div class="actions">
+                                <button class="view-btn" onclick="showUserDetails('${userDetails}')" title="View Details">
+                                    <i class="fa-solid fa-eye"></i>
+                                </button>
+                                <button class="btn-v approve" onclick="updateStatus('${doc.id}', 'approved')">Approve</button>
+                                <button class="btn-v deny" onclick="updateStatus('${doc.id}', 'denied')">Deny</button>
+                            </div>
+                        </div>`;
+                });
+            });
+        }
+
+        // Show details in a simple format
+        function showUserDetails(jsonStr) {
+            const user = JSON.parse(jsonStr);
+            alert(
+                "USER IDENTITIES\n" +
+                "----------------------\n" +
+                "Username: " + user.Username + "\n" +
+                "Phone: " + user.Phone + "\n" +
+                "Gmail: " + user.Email
+            );
+        }
+
+        function updateStatus(id, newStatus) {
+            db.collection("users").doc(id).update({ status: newStatus });
+        }
+        
+        loadRequests();
+    </script>
+</body>
+</html>
