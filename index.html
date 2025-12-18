@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Institution Portal | Access</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #6366f1; --bg: #0b0f1a; --card: #161b2c; --border: rgba(255,255,255,0.1); --danger: #ef4444; --success: #10b981; }
+        * { margin:0; padding:0; box-sizing:border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { background: var(--bg); color: white; min-height: 100vh; display: flex; justify-content: center; align-items: center; }
+        .app-container { width: 100%; max-width: 450px; padding: 20px; }
+        .glass-card { background: var(--card); border-radius: 28px; padding: 40px; border: 1px solid var(--border); box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+        .view { display: none; animation: fadeIn 0.4s ease-out forwards; }
+        .view.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        h2 { font-size: 1.6rem; margin-bottom: 8px; font-weight: 700; text-align: center; }
+        p.subtitle { color: #94a3b8; text-align: center; font-size: 0.9rem; margin-bottom: 25px; line-height: 1.4; }
+        input, select { width: 100%; padding: 14px; margin-bottom: 15px; background: #0d111d; border: 1px solid var(--border); border-radius: 12px; color: white; outline: none; }
+        .btn { width: 100%; padding: 15px; background: var(--primary); border: none; border-radius: 12px; color: white; font-weight: 700; cursor: pointer; transition: 0.3s; }
+        .btn-alt { background: transparent; border: 1px solid var(--border); margin-top: 15px; }
+        #error-msg { color: var(--danger); font-size: 0.8rem; text-align: center; margin-bottom: 10px; display: none; }
+        .loader-box { text-align: center; padding: 40px 0; }
+        .spinner { width: 50px; height: 50px; border: 3px solid rgba(99,102,241,0.1); border-top: 3px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .status-pill { display: inline-block; padding: 10px 24px; border-radius: 30px; font-size: 0.85rem; font-weight: 800; text-transform: uppercase; margin-top: 15px; }
+        .pending-pill { background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .logout-link { color: var(--danger); font-size: 0.8rem; cursor: pointer; margin-top: 25px; display: block; text-decoration: underline; opacity: 0.7; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="glass-card">
+        <div id="view-auth" class="view active">
+            <h2 id="auth-title">Portal Access</h2>
+            <p class="subtitle">Enter credentials</p>
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button class="btn" onclick="handleAuth()">Access Dashboard</button>
+            <button class="btn btn-alt" onclick="toggleAuthMode()">Create Account</button>
+        </div>
+
+        <div id="view-setup" class="view">
+            <h2>Role Selection</h2>
+            <p class="subtitle">Select your designation</p>
+            <select id="roleSelect">
+                <option value="student">Student</option>
+                <option value="staff">Staff / Faculty</option>
+                <option value="admin">Administrator</option>
+            </select>
+            <button class="btn" style="background: white; color: black;" onclick="linkGoogle()">Link Google Identity</button>
+        </div>
+
+        <div id="view-phone" class="view">
+            <h2>Phone Link</h2>
+            <p class="subtitle">Enter Indian mobile number</p>
+            <div id="error-msg"></div>
+            <input type="tel" id="phoneNumber" placeholder="+91 XXXXX XXXXX" value="+91">
+            <button class="btn" onclick="validateAndFinalize()">Verify & Finish</button>
+        </div>
+
+        <div id="view-processing" class="view">
+            <div class="loader-box">
+                <div class="spinner"></div>
+                <h2>Syncing Records</h2>
+            </div>
+        </div>
+
+        <div id="view-status" class="view" style="text-align: center;">
+            <h2>Account Status</h2>
+            <p id="statusDesc" class="subtitle">Verification is in progress...</p>
+            <div id="statusPill" class="status-pill pending-pill">Pending</div>
+            <button class="btn btn-alt" onclick="location.reload()">Refresh Status</button>
+            <span class="logout-link" onclick="logout()">Logout</span>
+        </div>
+    </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyC9rehsf-0jkb9dAeT1-0Z1C-yRJ0YI9dA",
+        authDomain: "gymnm-ce84b.firebaseapp.com",
+        projectId: "gymnm-ce84b",
+        storageBucket: "gymnm-ce84b.firebasestorage.app",
+        messagingSenderId: "474926929394",
+        appId: "1:474926929394:web:6abdb807caba2751a5c76b"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    let isLoginMode = true;
+    let tempUserData = {};
+
+    window.onload = () => {
+        const savedId = localStorage.getItem('user_uid');
+        if (savedId) checkUserStatus(savedId);
+    };
+
+    function toggleAuthMode() {
+        isLoginMode = !isLoginMode;
+        document.getElementById('auth-title').innerText = isLoginMode ? 'Portal Access' : 'Create Account';
+    }
+
+    async function handleAuth() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        if(isLoginMode) {
+            const snap = await db.collection("users").where("u", "==", u).where("p", "==", p).get();
+            if(!snap.empty) {
+                localStorage.setItem('user_uid', snap.docs[0].id);
+                processUserStatus(snap.docs[0].data());
+            } else alert("Invalid Login");
+        } else {
+            tempUserData.u = u; tempUserData.p = p;
+            showView('view-setup');
+        }
+    }
+
+    function linkGoogle() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        auth.signInWithPopup(provider).then((result) => {
+            tempUserData.name = result.user.displayName;
+            tempUserData.email = result.user.email;
+            tempUserData.photo = result.user.photoURL;
+            tempUserData.uid = result.user.uid;
+            tempUserData.role = document.getElementById('roleSelect').value;
+            showView('view-phone');
+        });
+    }
+
+    async function validateAndFinalize() {
+        const phone = document.getElementById('phoneNumber').value;
+        if (!/^\+91[6789]\d{9}$/.test(phone)) return alert("Invalid Phone");
+        
+        tempUserData.phone = phone;
+        tempUserData.status = 'pending';
+        showView('view-processing');
+
+        await db.collection("users").doc(tempUserData.uid).set(tempUserData);
+        localStorage.setItem('user_uid', tempUserData.uid);
+        setTimeout(() => processUserStatus(tempUserData), 2000);
+    }
+
+    async function checkUserStatus(uid) {
+        const doc = await db.collection("users").doc(uid).get();
+        if(doc.exists) processUserStatus(doc.data());
+    }
+
+    function processUserStatus(data) {
+        // REDIRECT LOGIC: If approved admin, go to admin page
+        if(data.status === 'approved' && data.role === 'admin') {
+            window.location.href = 'admin.html';
+            return;
+        }
+        showView('view-status');
+        document.getElementById('statusDesc').innerText = data.status === 'approved' ? "Welcome back!" : "Waiting for Admin approval.";
+    }
+
+    function showView(id) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+
+    function logout() { localStorage.removeItem('user_uid'); location.reload(); }
+</script>
+</body>
+</html>
+
